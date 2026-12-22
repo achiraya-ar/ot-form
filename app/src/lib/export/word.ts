@@ -12,12 +12,14 @@ import {
   TableLayoutType,
   TableRow,
   TabStopType,
+  Tab,
   TextRun,
   VerticalAlign,
   VerticalMergeType,
   WidthType,
   convertMillimetersToTwip,
 } from "docx";
+import JSZip from "jszip";
 import { saveBlob } from "./save";
 import type { AppSettings, DocumentSet } from "../../types";
 import { assetUrl } from "../../components/ui";
@@ -45,7 +47,7 @@ import {
   toThaiDigits,
 } from "../thai";
 
-const FONT = "TH SarabunPSK";
+const FONT = "TH SarabunIT๙";
 const BODY_SIZE = 32; // 16pt
 const TABLE_SIZE = 32; // 16pt
 
@@ -61,6 +63,34 @@ async function loadImage(path: string): Promise<Uint8Array> {
   const response = await fetch(assetUrl(path));
   const buffer = await response.arrayBuffer();
   return new Uint8Array(buffer);
+}
+
+// Word only applies Thai dictionary line-breaking and its Thai justification
+// when text runs are flagged as complex script (<w:cs/>). The docx builder has
+// no option for that flag, so add it to every text run after packing.
+async function markRunsAsComplexScript(blob: Blob): Promise<Blob> {
+  const zip = await JSZip.loadAsync(blob);
+  const documentFile = zip.file("word/document.xml");
+  if (!documentFile) return blob;
+  const xml = await documentFile.async("string");
+  const patched = xml.replace(
+    /<w:r>((?:(?!<\/w:r>)[\s\S])*?)<\/w:r>/g,
+    (whole, inner: string) => {
+      if (!/<w:t[\s>]/.test(inner)) return whole;
+      if (/<w:rPr>[\s\S]*?<\/w:rPr>/.test(inner)) {
+        if (/<w:cs\b/.test(inner)) return whole;
+        return `<w:r>${inner.replace("</w:rPr>", "<w:cs/></w:rPr>")}</w:r>`;
+      }
+      return `<w:r><w:rPr><w:cs/></w:rPr>${inner}</w:r>`;
+    },
+  );
+  if (patched === xml) return blob;
+  zip.file("word/document.xml", patched);
+  return zip.generateAsync({
+    type: "blob",
+    compression: "DEFLATE",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  });
 }
 
 function run(text: string, options: { bold?: boolean; size?: number } = {}) {
@@ -159,33 +189,6 @@ function orderRowCount(row: ReturnType<typeof getForm1Rows>[number]): number {
   return Math.max(1, ...row.cells.map((entry) => entry.names.length));
 }
 
-function paginateOrderRows(rows: ReturnType<typeof getForm1Rows>) {
-  const pages: ReturnType<typeof getForm1Rows>[] = [];
-  let current: ReturnType<typeof getForm1Rows> = [];
-  let used = 0;
-  let max = 21;
-
-  for (const row of rows) {
-    const height = orderRowCount(row);
-    if (current.length > 0 && used + height > max) {
-      pages.push(current);
-      current = [];
-      used = 0;
-      max = 40;
-    }
-    current.push(row);
-    used += height;
-  }
-  if (current.length > 0 || pages.length === 0) pages.push(current);
-
-  const count = (page: ReturnType<typeof getForm1Rows>) =>
-    page.reduce((sum, row) => sum + orderRowCount(row), 0);
-
-  const last = pages[pages.length - 1];
-  if (count(last) > 20) pages.push([]);
-  return pages;
-}
-
 export async function buildOrderDocx(set: DocumentSet, settings: AppSettings) {
   const garuda = await loadImage("garuda.png");
   const rows = getForm1Rows(set, settings);
@@ -194,9 +197,6 @@ export async function buildOrderDocx(set: DocumentSet, settings: AppSettings) {
   const tableWidth = 9242;
   const dateWidth = 3012;
   const shiftWidth = Math.floor((tableWidth - dateWidth) / Math.max(shifts.length, 1));
-  const pages = paginateOrderRows(rows);
-  const lastDate = rows[rows.length - 1]?.date;
-  const carryRows = lastDate ? rows.filter((row) => row.date === lastDate) : [];
   const orderNumber = set.orderNumber.trim()
     ? formatOrderNumber(set.orderNumber, set.year)
     : `          /${toThaiDigits(set.year)}`;
@@ -268,99 +268,80 @@ export async function buildOrderDocx(set: DocumentSet, settings: AppSettings) {
     });
   };
 
-  const children: (Paragraph | Table)[] = [];
-
-  pages.forEach((pageRows, pageIndex) => {
-    const isFirst = pageIndex === 0;
-    const isLast = pageIndex === pages.length - 1;
-
-    if (pageIndex > 0) {
-      children.push(new Paragraph({ pageBreakBefore: true, children: [] }));
-    }
-
-    if (isFirst) {
-      children.push(
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          spacing: { after: 40 },
-          children: [
-            new ImageRun({
-              type: "png",
-              data: garuda,
-              transformation: { width: 85, height: 85 },
-            }),
-          ],
+  const children: (Paragraph | Table)[] = [
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 40 },
+      children: [
+        new ImageRun({
+          type: "png",
+          data: garuda,
+          transformation: { width: 85, height: 85 },
         }),
-        paragraph(`คำสั่ง${set.org.hospitalName}`, {
-          alignment: AlignmentType.CENTER,
-          size: 32,
-        }),
-        paragraph(`ที่ ${orderNumber}`, {
-          alignment: AlignmentType.CENTER,
-          size: 32,
-        }),
-        paragraph(`เรื่อง แต่งตั้งเจ้าหน้าที่ปฏิบัติงานนอกเวลาราชการ ${set.org.department}`, {
-          alignment: AlignmentType.CENTER,
-          size: 32,
-        }),
-        paragraph(set.org.groupName, { alignment: AlignmentType.CENTER, size: 32 }),
-        paragraph(".....................................", {
-          alignment: AlignmentType.CENTER,
-          size: 32,
-        }),
-        new Paragraph({ spacing: { after: 60 }, children: [] }),
-        paragraph(orderBodyOf(set), {
-          alignment: AlignmentType.JUSTIFIED,
-          indentFirstLineMm: 25,
-          spacingBefore: 6,
-          line: 240,
-        }),
-        new Paragraph({ spacing: { after: 60 }, children: [] }),
-      );
-    }
-
-    if (pageRows.length > 0 || isFirst) {
-      children.push(makeTable(pageRows));
-    } else if (isLast && carryRows.length > 0) {
-      children.push(
-        paragraph("ตารางต่อเนื่อง (วันสุดท้าย)", {
-          alignment: AlignmentType.CENTER,
-          size: 20,
-        }),
-        makeTable(carryRows),
-      );
-    }
-
-    if (isLast) {
-      children.push(
-        new Paragraph({ spacing: { after: 60 }, children: [] }),
-        paragraph(orderClosingOf(set), {
-          alignment: AlignmentType.JUSTIFIED,
-          indentFirstLineMm: 25,
-          line: 240,
-        }),
-        new Paragraph({ spacing: { after: 100 }, children: [] }),
-        paragraph(`สั่ง   ณ   วันที่    ${formatDateDocOrderIssued(set.issueDate)}`, {
-          indentLeftMm: 59,
-        }),
-        new Paragraph({ spacing: { after: 220 }, children: [] }),
-        paragraph("ลงชื่อ..............................................................", {
-          alignment: AlignmentType.CENTER,
-        }),
-        paragraph(`(${director.name})`, { alignment: AlignmentType.CENTER }),
-        ...director.position
-          .split("\n")
-          .filter(Boolean)
-          .map((line) => paragraph(line, { alignment: AlignmentType.CENTER })),
-      );
-    }
-  });
+      ],
+    }),
+    paragraph(`คำสั่ง${set.org.hospitalName}`, {
+      alignment: AlignmentType.CENTER,
+      size: 32,
+    }),
+    paragraph(`ที่ ${orderNumber}`, {
+      alignment: AlignmentType.CENTER,
+      size: 32,
+    }),
+    paragraph(`เรื่อง แต่งตั้งเจ้าหน้าที่ปฏิบัติงานนอกเวลาราชการ ${set.org.department}`, {
+      alignment: AlignmentType.CENTER,
+      size: 32,
+    }),
+    paragraph(set.org.groupName, { alignment: AlignmentType.CENTER, size: 32 }),
+    paragraph(".....................................", {
+      alignment: AlignmentType.CENTER,
+      size: 32,
+    }),
+    new Paragraph({ spacing: { after: 60 }, children: [] }),
+    paragraph(orderBodyOf(set), {
+      alignment: AlignmentType.THAI_DISTRIBUTE,
+      indentFirstLineMm: 25,
+      spacingBefore: 6,
+      line: 240,
+    }),
+    new Paragraph({ spacing: { after: 60 }, children: [] }),
+    // Let Word paginate the table itself so it follows the page margin and
+    // repeats the header row naturally on continuation pages.
+    makeTable(rows),
+    new Paragraph({ spacing: { after: 60 }, children: [] }),
+    paragraph(orderClosingOf(set), {
+      alignment: AlignmentType.THAI_DISTRIBUTE,
+      indentFirstLineMm: 25,
+      line: 240,
+    }),
+    new Paragraph({ spacing: { after: 100 }, children: [] }),
+    paragraph(`สั่ง   ณ   วันที่    ${formatDateDocOrderIssued(set.issueDate)}`, {
+      indentLeftMm: 59,
+    }),
+    new Paragraph({ spacing: { after: 220 }, children: [] }),
+    paragraph("ลงชื่อ..............................................................", {
+      alignment: AlignmentType.CENTER,
+    }),
+    paragraph(`(${director.name})`, { alignment: AlignmentType.CENTER }),
+    ...director.position
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => paragraph(line, { alignment: AlignmentType.CENTER })),
+  ];
 
   const doc = new Document({
+    compatibility: {
+      version: 12,
+      applyBreakingRules: true,
+    },
     styles: {
       default: {
         document: {
-          run: { font: FONT, size: BODY_SIZE },
+          run: {
+            font: FONT,
+            size: BODY_SIZE,
+            language: { value: "en-US", eastAsia: "en-US", bidirectional: "th-TH" },
+          },
         },
       },
     },
@@ -372,7 +353,8 @@ export async function buildOrderDocx(set: DocumentSet, settings: AppSettings) {
             margin: {
               top: convertMillimetersToTwip(10),
               right: convertMillimetersToTwip(25.4),
-              bottom: convertMillimetersToTwip(5),
+              // Matches the reference "คำสั่ง" layout (30 mm bottom margin).
+              bottom: 1701,
               left: convertMillimetersToTwip(25.4),
             },
           },
@@ -382,7 +364,7 @@ export async function buildOrderDocx(set: DocumentSet, settings: AppSettings) {
     ],
   });
 
-  const blob = await Packer.toBlob(doc);
+  const blob = await markRunsAsComplexScript(await Packer.toBlob(doc));
   return {
     blob,
     filename: "1 คำสั่งแต่งตั้งเจ้าหน้าที่ปฏิบัติงานนอกเวลา.docx",
@@ -415,12 +397,13 @@ export async function buildMemoDocx(set: DocumentSet, settings: AppSettings) {
   };
   const memoHeaderCell = (
     text: string,
+    width: number,
     span: number,
     size: number,
     options: { bold?: boolean; underline?: boolean } = {},
   ) =>
     new TableCell({
-      width: { size: convertMillimetersToTwip(span), type: WidthType.DXA },
+      width: { size: width, type: WidthType.DXA },
       columnSpan: span,
       verticalAlign: VerticalAlign.BOTTOM,
       margins: { top: 0, bottom: 0, left: 0, right: 0 },
@@ -439,11 +422,22 @@ export async function buildMemoDocx(set: DocumentSet, settings: AppSettings) {
         }),
       ],
     });
+  const memoHeaderFill = (width: number, span: number) =>
+    new TableCell({
+      width: { size: width, type: WidthType.DXA },
+      columnSpan: span,
+      margins: { top: 0, bottom: 0, left: 0, right: 0 },
+      borders: memoNoBorders,
+      children: [
+        new Paragraph({
+          spacing: { before: 0, after: 0, line: 276 },
+          children: [],
+        }),
+      ],
+    });
   const memoHeader = new Table({
-    width: { size: convertMillimetersToTwip(160), type: WidthType.DXA },
-    columnWidths: Array.from({ length: 160 }, () =>
-      convertMillimetersToTwip(1),
-    ),
+    width: { size: 8648, type: WidthType.DXA },
+    columnWidths: [709, 789, 2488, 850, 3801, 3, 8],
     layout: TableLayoutType.FIXED,
     borders: {
       top: memoNoBorder,
@@ -456,33 +450,37 @@ export async function buildMemoDocx(set: DocumentSet, settings: AppSettings) {
     rows: [
       new TableRow({
         children: [
-          memoHeaderCell("ส่วนราชการ", 34, 40, { bold: true }),
+          memoHeaderCell("ส่วนราชการ", 1498, 2, 40, { bold: true }),
           memoHeaderCell(
             `${set.org.hospitalName} ${set.org.groupName}`,
-            126,
+            7142,
+            4,
             BODY_SIZE,
             { underline: true },
           ),
+          memoHeaderFill(8, 1),
         ],
       }),
       new TableRow({
         children: [
-          memoHeaderCell("ที่", 8, 40, { bold: true }),
-          memoHeaderCell(toThaiDigits(set.memoNumber), 70, BODY_SIZE, {
+          memoHeaderCell("ที่", 709, 1, 40, { bold: true }),
+          memoHeaderCell(toThaiDigits(set.memoNumber), 3277, 2, BODY_SIZE, {
             underline: true,
           }),
-          memoHeaderCell("วันที่", 15, 40, { bold: true }),
-          memoHeaderCell(formatDateDoc(set.issueDate), 67, BODY_SIZE, {
+          memoHeaderCell("วันที่", 850, 1, 40, { bold: true }),
+          memoHeaderCell(formatDateDoc(set.issueDate), 3801, 1, BODY_SIZE, {
             underline: true,
           }),
+          memoHeaderFill(11, 2),
         ],
       }),
       new TableRow({
         children: [
-          memoHeaderCell("เรื่อง", 20, 40, { bold: true }),
+          memoHeaderCell("เรื่อง", 709, 1, 40, { bold: true }),
           memoHeaderCell(
             "ขออนุมัติขึ้นปฏิบัติงานนอกเวลาราชการ",
-            140,
+            7939,
+            6,
             BODY_SIZE,
             { underline: true },
           ),
@@ -514,7 +512,7 @@ export async function buildMemoDocx(set: DocumentSet, settings: AppSettings) {
     }),
     new Paragraph({ spacing: { after: 80 }, children: [] }),
     paragraph(bodyText, {
-      alignment: AlignmentType.JUSTIFIED,
+      alignment: AlignmentType.THAI_DISTRIBUTE,
       indentFirstLine: true,
     }),
     new Paragraph({ spacing: { after: 160 }, children: [] }),
@@ -537,9 +535,13 @@ export async function buildMemoDocx(set: DocumentSet, settings: AppSettings) {
       .map((line) =>
         paragraph(line, { alignment: AlignmentType.RIGHT, rightIndent: 20 }),
       ),
-    new Paragraph({ spacing: { after: 560 }, children: [] }),
     new Paragraph({
-      spacing: { after: 20 },
+      alignment: AlignmentType.RIGHT,
+      spacing: { line: 276 },
+      indent: { right: convertMillimetersToTwip(20) },
+      children: [],
+    }),
+    new Paragraph({
       indent: { left: convertMillimetersToTwip(8) },
       children: [
         new TextRun({ text: "เรียน   ", bold: true, font: FONT, size: BODY_SIZE }),
@@ -550,7 +552,7 @@ export async function buildMemoDocx(set: DocumentSet, settings: AppSettings) {
       indent: { left: convertMillimetersToTwip(13) },
       children: [new TextRun({ text: "- เพื่อโปรดพิจารณาอนุมัติ", font: FONT, size: BODY_SIZE })],
     }),
-    new Paragraph({ spacing: { after: 80 }, children: [] }),
+    new Paragraph({ children: [] }),
     new Paragraph({
       indent: { left: convertMillimetersToTwip(8) },
       children: [
@@ -571,7 +573,12 @@ export async function buildMemoDocx(set: DocumentSet, settings: AppSettings) {
       .map((line) =>
         paragraph(line, { indentLeftMm: 12 }),
       ),
-    new Paragraph({ spacing: { after: 520 }, children: [] }),
+    new Paragraph({
+      spacing: { line: 276 },
+      indent: { left: convertMillimetersToTwip(12) },
+      children: [],
+    }),
+    new Paragraph({ children: [] }),
     new Paragraph({
       alignment: AlignmentType.RIGHT,
       indent: { right: convertMillimetersToTwip(10) },
@@ -580,10 +587,16 @@ export async function buildMemoDocx(set: DocumentSet, settings: AppSettings) {
       ],
     }),
     new Paragraph({
-      alignment: AlignmentType.RIGHT,
-      indent: { right: convertMillimetersToTwip(10) },
+      alignment: AlignmentType.CENTER,
+      indent: { right: 566, firstLine: 720 },
       children: [
-        new TextRun({ text: "(", font: FONT, size: 36 }),
+        new TextRun({ text: " ", font: FONT, size: 36 }),
+        new TextRun({
+          children: [new Tab(), new Tab(), new Tab(), new Tab(), new Tab()],
+          font: FONT,
+          size: 36,
+        }),
+        new TextRun({ text: "          (", font: FONT, size: 36 }),
         new TextRun({ text: director.name, font: FONT, size: BODY_SIZE }),
         new TextRun({ text: ")", font: FONT, size: 36 }),
       ],
@@ -591,8 +604,17 @@ export async function buildMemoDocx(set: DocumentSet, settings: AppSettings) {
     ...director.position
       .split("\n")
       .filter(Boolean)
-      .map((line) =>
-        paragraph(line, { alignment: AlignmentType.RIGHT, rightIndent: 10 }),
+      .map((line, index, lines) =>
+        index === lines.length - 1 && lines.length > 1
+          ? new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { line: 276 },
+              indent: { left: 4320, right: 566, firstLine: 720 },
+              children: [
+                new TextRun({ text: `   ${line.trim()}`, font: FONT, size: BODY_SIZE }),
+              ],
+            })
+          : paragraph(line, { alignment: AlignmentType.RIGHT, rightIndent: 10 }),
       ),
   ];
 
@@ -600,7 +622,11 @@ export async function buildMemoDocx(set: DocumentSet, settings: AppSettings) {
     styles: {
       default: {
         document: {
-          run: { font: FONT, size: BODY_SIZE },
+          run: {
+            font: FONT,
+            size: BODY_SIZE,
+            language: { value: "en-US", eastAsia: "en-US", bidirectional: "th-TH" },
+          },
         },
       },
     },

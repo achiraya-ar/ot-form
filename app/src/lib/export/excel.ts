@@ -18,7 +18,7 @@ import {
   toThaiDigits,
 } from "../thai";
 
-const FONT = "TH SarabunPSK";
+const FONT = "TH SarabunIT๙";
 
 function formalName(name: string): string {
   return name.replace(/^น\.ส\./, "นางสาว");
@@ -99,6 +99,7 @@ function pageSetup(
     fitToWidth?: number;
     fitToHeight?: number;
     fitToPage?: boolean;
+    scale?: number;
     margins?: Partial<ExcelJS.PageSetup["margins"]>;
   } = {},
 ) {
@@ -114,10 +115,12 @@ function pageSetup(
   ws.pageSetup = {
     paperSize: 9,
     orientation,
-    fitToPage: options.fitToPage ?? true,
-    fitToWidth: options.fitToWidth ?? 1,
-    fitToHeight: options.fitToHeight ?? 0,
-    scale: options.fitToPage === false ? 100 : undefined,
+    fitToPage: options.scale ? true : options.fitToPage ?? true,
+    fitToWidth: options.scale ? undefined : options.fitToWidth ?? 1,
+    fitToHeight: options.scale
+      ? options.fitToHeight
+      : options.fitToHeight ?? 0,
+    scale: options.scale,
     horizontalCentered: true,
     verticalCentered: false,
     margins,
@@ -145,26 +148,26 @@ export async function buildScheduleXlsx(set: DocumentSet, settings: AppSettings)
   const workbook = new ExcelJS.Workbook();
   const ws = workbook.addWorksheet("ตารางเวร");
   pageSetup(ws, "landscape", {
-    fitToHeight: 1,
+    scale: 78,
     margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75 },
   });
 
-  ws.getColumn(1).width = 3.2;
-  ws.getColumn(2).width = 16;
-  ws.getColumn(3).width = 7.4;
+  ws.getColumn(1).width = 6.140625;
+  ws.getColumn(2).width = 25.5703125;
+  ws.getColumn(3).width = 9.5703125;
   for (let day = 0; day < days; day += 1) {
-    ws.getColumn(dayStart + day).width = day === 0 ? 5.6 : 2.1;
+    ws.getColumn(dayStart + day).width = 3;
   }
-  ws.getColumn(totalCol).width = 12;
-  ws.getColumn(noteCol).width = 10.4;
+  ws.getColumn(totalCol).width = 16.7109375;
+  ws.getColumn(noteCol).width = 16.7109375;
 
   merge(ws, 1, 1, 1, lastCol);
   applyCell(ws, 1, 1, "ตารางการปฏิบัติงานนอกเวลาราชการ", {
     bold: true,
-    size: 14,
+    size: 16,
     align: "center",
   });
-  ws.getRow(1).height = 23;
+  ws.getRow(1).height = 23.1;
   merge(ws, 2, 1, 2, lastCol);
   applyCell(
     ws,
@@ -174,16 +177,16 @@ export async function buildScheduleXlsx(set: DocumentSet, settings: AppSettings)
       set.month,
       set.year,
     )}`,
-    { size: 14, align: "center", bold: true },
+    { size: 16, align: "center", bold: true },
   );
-  ws.getRow(2).height = 23;
+  ws.getRow(2).height = 23.1;
   merge(ws, 3, 1, 3, lastCol);
   applyCell(ws, 3, 1, `ลงวันที่ ${formatDateDocOfficial(set.issueDate)}`, {
-    size: 14,
+    size: 16,
     align: "center",
     bold: true,
   });
-  ws.getRow(3).height = 23;
+  ws.getRow(3).height = 23.1;
 
   merge(ws, 4, 2, 5, 2);
   merge(ws, 4, 3, 5, 3);
@@ -191,17 +194,17 @@ export async function buildScheduleXlsx(set: DocumentSet, settings: AppSettings)
   merge(ws, 4, totalCol, 5, totalCol);
   merge(ws, 4, noteCol, 5, noteCol);
 
-  applyCell(ws, 4, 1, "ลำดับ", { bold: true, size: 11, align: "center" });
-  applyCell(ws, 5, 1, "ที่", { bold: true, size: 11, align: "center" });
-  applyCell(ws, 4, 2, "ชื่อ", { bold: true, size: 11, align: "center" });
-  applyCell(ws, 4, 3, "ตำแหน่ง", { bold: true, size: 11, align: "center" });
+  applyCell(ws, 4, 1, "ลำดับ", { bold: true, size: 16, align: "center" });
+  applyCell(ws, 5, 1, "ที่", { bold: true, size: 16, align: "center" });
+  applyCell(ws, 4, 2, "ชื่อ", { bold: true, size: 16, align: "center" });
+  applyCell(ws, 4, 3, "ตำแหน่ง", { bold: true, size: 16, align: "center" });
   applyCell(ws, 4, dayStart, "วันที่ปฏิบัติงานนอกเวลาราชการ", {
     bold: true,
-    size: 12,
+    size: 14,
     align: "center",
   });
-  applyCell(ws, 4, totalCol, "รวมชม.(วัน)", { bold: true, size: 11, align: "center" });
-  applyCell(ws, 4, noteCol, "หมายเหตุ", { bold: true, size: 11, align: "center" });
+  applyCell(ws, 4, totalCol, "รวมชม.(วัน)", { bold: true, size: 16, align: "center" });
+  applyCell(ws, 4, noteCol, "หมายเหตุ", { bold: true, size: 16, align: "center" });
   for (let day = 1; day <= days; day += 1) {
     applyCell(ws, 5, dayStart + day - 1, toThaiDigits(day), {
       bold: true,
@@ -210,7 +213,7 @@ export async function buildScheduleXlsx(set: DocumentSet, settings: AppSettings)
     });
   }
   ws.getRow(4).height = 36;
-  ws.getRow(5).height = 16;
+  ws.getRow(5).height = 15.95;
 
   let rowIndex = 6;
   rows.forEach((row, staffIndex) => {
@@ -220,20 +223,20 @@ export async function buildScheduleXlsx(set: DocumentSet, settings: AppSettings)
     merge(ws, rowIndex, 3, rowIndex + rowSpan - 1, 3);
     merge(ws, rowIndex, totalCol, rowIndex + rowSpan - 1, totalCol);
     merge(ws, rowIndex, noteCol, rowIndex + rowSpan - 1, noteCol);
-    applyCell(ws, rowIndex, 1, toThaiDigits(staffIndex + 1), { size: 14, align: "center" });
+    applyCell(ws, rowIndex, 1, toThaiDigits(staffIndex + 1), { size: 16, align: "center" });
     applyCell(
       ws,
       rowIndex,
       2,
       `${row.staff.prefix}${row.staff.firstName} ${row.staff.lastName}`,
-      { size: 12 },
+      { size: 16 },
     );
-    applyCell(ws, rowIndex, 3, row.staff.position, { size: 12 });
+    applyCell(ws, rowIndex, 3, row.staff.position, { size: 16 });
     applyCell(ws, rowIndex, totalCol, formatHoursDaysDoc(row.totalHours, row.totalDays), {
-      size: 10,
+      size: 16,
       align: "center",
     });
-    applyCell(ws, rowIndex, noteCol, "", { size: 12 });
+    applyCell(ws, rowIndex, noteCol, "", { size: 16 });
     for (let shiftIndex = 0; shiftIndex < rowSpan; shiftIndex += 1) {
       const shift = row.shifts[shiftIndex];
       for (let day = 1; day <= days; day += 1) {
@@ -271,8 +274,7 @@ export async function buildAttendanceXlsx(
   const workbook = new ExcelJS.Workbook();
   const ws = workbook.addWorksheet("บัญชีลงเวลา");
   pageSetup(ws, "portrait", {
-    fitToPage: true,
-    fitToWidth: 1,
+    scale: 89,
     fitToHeight: 0,
     margins: {
       left: 0.709,
@@ -284,7 +286,15 @@ export async function buildAttendanceXlsx(
     },
   });
 
-  const widths = [13.5, 9.88, 29.5, 8.88, 10.62, 8.88, 10.62];
+  const widths = [
+    13.42578125,
+    9.85546875,
+    29.42578125,
+    8.85546875,
+    10.5703125,
+    8.85546875,
+    10.5703125,
+  ];
   widths.forEach((width, index) => {
     ws.getColumn(index + 1).width = width;
   });
@@ -381,7 +391,7 @@ export async function buildAttendanceXlsx(
     dateGroups.push({ start, end, size: end - start + 1 });
   });
 
-  const PAGE_ROWS = 27;
+  const PAGE_ROWS = 30;
   const breaks: number[] = [];
   let pageRows = 0;
   dateGroups.forEach((group, index) => {
@@ -464,30 +474,32 @@ export async function buildPaymentXlsx(set: DocumentSet, settings: AppSettings) 
   const workbook = new ExcelJS.Workbook();
   const ws = workbook.addWorksheet("หลักฐานการจ่ายเงิน");
   pageSetup(ws, "landscape", {
-    fitToHeight: 1,
+    scale: 67,
     margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75 },
   });
 
-  ws.getColumn(1).width = 3.2;
-  ws.getColumn(2).width = 15.1;
-  ws.getColumn(3).width = 7.4;
-  ws.getColumn(4).width = 5.6;
+  ws.getColumn(1).width = 4.42578125;
+  ws.getColumn(2).width = 21.28515625;
+  ws.getColumn(3).width = 12;
+  // ExcelJS omits a column when its width equals its internal default (9),
+  // so use a tiny epsilon to keep the explicit 9-character column in the file.
+  ws.getColumn(4).width = 9.0001;
   for (let day = 0; day < days; day += 1) {
-    ws.getColumn(dayStart + day).width = 2.1;
+    ws.getColumn(dayStart + day).width = 3.140625;
   }
-  ws.getColumn(totalCol).width = 12;
-  ws.getColumn(amountCol).width = 6.3;
-  ws.getColumn(dateCol).width = 6.7;
-  ws.getColumn(signCol).width = 10.4;
-  ws.getColumn(noteCol).width = 6.5;
+  ws.getColumn(totalCol).width = 14.28515625;
+  ws.getColumn(amountCol).width = 10.5703125;
+  ws.getColumn(dateCol).width = 6.7109375;
+  ws.getColumn(signCol).width = 10.42578125;
+  ws.getColumn(noteCol).width = 6.42578125;
 
   merge(ws, 1, 1, 1, lastCol);
   applyCell(ws, 1, 1, "หลักฐานการจ่ายเงินค่าตอบแทนการปฏิบัติงานนอกเวลาราชการ", {
     bold: true,
-    size: 14,
+    size: 16,
     align: "center",
   });
-  ws.getRow(1).height = 23;
+  ws.getRow(1).height = 23.1;
   merge(ws, 2, 1, 2, lastCol);
   applyCell(
     ws,
@@ -497,16 +509,16 @@ export async function buildPaymentXlsx(set: DocumentSet, settings: AppSettings) 
       set.month,
       set.year,
     )}`,
-    { size: 14, align: "center", bold: true },
+    { size: 16, align: "center", bold: true },
   );
-  ws.getRow(2).height = 23;
+  ws.getRow(2).height = 23.1;
   merge(ws, 3, 1, 3, lastCol);
   applyCell(ws, 3, 1, `ลงวันที่ ${formatDateDocOfficial(set.issueDate)}`, {
-    size: 14,
+    size: 16,
     align: "center",
     bold: true,
   });
-  ws.getRow(3).height = 23;
+  ws.getRow(3).height = 23.1;
 
   merge(ws, 4, 1, 5, 1);
   merge(ws, 4, 2, 5, 2);
@@ -520,37 +532,37 @@ export async function buildPaymentXlsx(set: DocumentSet, settings: AppSettings) 
   merge(ws, 4, noteCol, 5, noteCol);
 
   applyCell(ws, 4, 1, "ลำดับ", { bold: true, size: 11, align: "center" });
-  applyCell(ws, 4, 2, "ชื่อ", { bold: true, size: 11, align: "center" });
-  applyCell(ws, 4, 3, "ตำแหน่ง", { bold: true, size: 11, align: "center" });
+  applyCell(ws, 4, 2, "ชื่อ", { bold: true, size: 14, align: "center" });
+  applyCell(ws, 4, 3, "ตำแหน่ง", { bold: true, size: 14, align: "center" });
   applyCell(ws, 4, 4, "อัตราเงิน\nตอบแทน", {
     bold: true,
-    size: 11,
+    size: 14,
     align: "center",
   });
   applyCell(ws, 4, dayStart, "วันที่ปฏิบัติงานนอกเวลาราชการ", {
     bold: true,
-    size: 12,
+    size: 16,
     align: "center",
   });
-  applyCell(ws, 4, totalCol, "รวมชม.(วัน)", { bold: true, size: 11, align: "center" });
+  applyCell(ws, 4, totalCol, "รวมชม.(วัน)", { bold: true, size: 14, align: "center" });
   applyCell(ws, 4, amountCol, "จำนวน\nเงิน (บาท)", {
     bold: true,
-    size: 11,
+    size: 14,
     align: "center",
   });
   applyCell(ws, 4, dateCol, "วัน/เดือน/ปี\nที่รับเงิน", {
     bold: true,
-    size: 11,
+    size: 14,
     align: "center",
   });
   applyCell(ws, 4, signCol, "ลายมือชื่อผู้รับเงิน", {
     bold: true,
-    size: 11,
+    size: 14,
     align: "center",
   });
   applyCell(ws, 4, noteCol, "หมายเหตุ", {
     bold: true,
-    size: 11,
+    size: 14,
     align: "center",
   });
   for (let day = 1; day <= days; day += 1) {
@@ -561,7 +573,7 @@ export async function buildPaymentXlsx(set: DocumentSet, settings: AppSettings) 
     });
   }
   ws.getRow(4).height = 36;
-  ws.getRow(5).height = 16;
+  ws.getRow(5).height = 15.95;
 
   let rowIndex = 6;
   rows.forEach((row, staffIndex) => {
@@ -583,25 +595,25 @@ export async function buildPaymentXlsx(set: DocumentSet, settings: AppSettings) 
       `${row.staff.prefix}${row.staff.firstName} ${row.staff.lastName}${
         row.isReplacement ? " (แทน)" : ""
       }`,
-      { size: 12 },
+      { size: 16 },
     );
-    applyCell(ws, rowIndex, 3, row.staff.position, { size: 12 });
+    applyCell(ws, rowIndex, 3, row.staff.position, { size: 16 });
     applyCell(ws, rowIndex, 4, formatNumberDoc(row.rate, 2), {
-      size: 14,
+      size: 16,
       align: "center",
     });
     applyCell(ws, rowIndex, totalCol, formatHoursDaysDoc(row.totalHours, row.totalDays), {
-      size: 10,
+      size: 16,
       align: "center",
     });
     applyCell(ws, rowIndex, amountCol, formatNumberDoc(row.amount, 2), {
-      size: 12,
+      size: 16,
       align: "right",
     });
     // The payment date is filled in by the finance officer on paper.
-    applyCell(ws, rowIndex, dateCol, "", { size: 12, align: "center" });
-    applyCell(ws, rowIndex, signCol, "", { size: 12 });
-    applyCell(ws, rowIndex, noteCol, row.note ?? "", { size: 12 });
+    applyCell(ws, rowIndex, dateCol, "", { size: 16, align: "center" });
+    applyCell(ws, rowIndex, signCol, "", { size: 16 });
+    applyCell(ws, rowIndex, noteCol, row.note ?? "", { size: 16 });
 
     for (let shiftIndex = 0; shiftIndex < rowSpan; shiftIndex += 1) {
       const shift = row.shifts[shiftIndex];
@@ -617,7 +629,7 @@ export async function buildPaymentXlsx(set: DocumentSet, settings: AppSettings) 
           rotation: 90,
         });
       }
-      ws.getRow(rowIndex + shiftIndex).height = 60;
+      ws.getRow(rowIndex + shiftIndex).height = 63;
     }
     rowIndex += rowSpan;
   });
@@ -628,14 +640,14 @@ export async function buildPaymentXlsx(set: DocumentSet, settings: AppSettings) 
   const total = totalPayment(set, settings);
   const totalRow = tableEnd + 2;
   merge(ws, totalRow, 1, totalRow, 3);
-  applyCell(ws, totalRow, 1, "รวมจ่ายเงินทั้งสิ้น (ตัวอักษร)", { size: 12 });
+  applyCell(ws, totalRow, 1, "รวมจ่ายเงินทั้งสิ้น (ตัวอักษร)", { size: 16 });
   merge(ws, totalRow, 4, totalRow, lastCol);
   applyCell(
     ws,
     totalRow,
     4,
     `.................  ${thaiBahtText(total)}  ................`,
-    { size: 11, align: "center", wrap: false },
+    { size: 16, align: "center", wrap: false },
   );
   ws.getRow(totalRow).height = 24;
 
@@ -646,8 +658,9 @@ export async function buildPaymentXlsx(set: DocumentSet, settings: AppSettings) 
     certifyRow,
     1,
     "ขอรับรองว่าผู้ที่รับเงินค่าตอบแทนปฏิบัติงานนอกเวลาดังกล่าว ได้ปฏิบัติงานนอกเวลาจริง",
-    { size: 12 },
+    { size: 16 },
   );
+  ws.getRow(certifyRow + 1).height = 18.75;
 
   const payer = set.signatories.payer;
   const director = set.signatories.director;
@@ -664,8 +677,8 @@ export async function buildPaymentXlsx(set: DocumentSet, settings: AppSettings) 
     certifyRow + 4,
     certifyRow + 5,
   ];
-  ws.getRow(certifyRow).height = 22;
-  for (const row of sigRows) ws.getRow(row).height = 26;
+  ws.getRow(certifyRow).height = 21.95;
+  for (const row of sigRows) ws.getRow(row).height = 26.1;
   const directorLines = director.position.split("\n").filter(Boolean);
   const signatureBlocks = [
     {
@@ -701,7 +714,7 @@ export async function buildPaymentXlsx(set: DocumentSet, settings: AppSettings) 
     values.forEach((value, rowOffset) => {
       merge(ws, sigRows[rowOffset], start, sigRows[rowOffset], end);
       applyCell(ws, sigRows[rowOffset], start, value, {
-        size: rowOffset >= 2 ? 9.5 : 11,
+        size: 16,
         align: "center",
       });
     });
