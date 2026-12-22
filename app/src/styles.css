@@ -5302,21 +5302,37 @@ img {
 }
 
 .order-number-field .input {
+  border-radius: 0;
+}
+
+.order-number-field .order-number-field__prefix {
+  flex: 1 1 auto;
+  min-width: 0;
   border-radius: 10px 0 0 10px;
   border-right: 0;
 }
 
-.order-number-field span {
+.order-number-field__slash {
   display: grid;
   place-items: center;
-  padding: 0 12px;
-  border: 1px solid var(--hairline-strong);
-  border-radius: 0 10px 10px 0;
+  padding: 0 4px 0 6px;
+  border-top: 1px solid var(--hairline-strong);
+  border-bottom: 1px solid var(--hairline-strong);
   background: #f5faff;
   color: var(--slate);
   font-size: 13px;
   font-weight: 600;
-  white-space: nowrap;
+}
+
+.order-number-field .order-number-field__year {
+  flex: 0 0 72px;
+  width: 72px;
+  border-radius: 0 10px 10px 0;
+  border-left: 0;
+  background: #f5faff;
+  color: var(--slate);
+  font-weight: 600;
+  text-align: center;
 }
 
 /* ── Schedule editor v2 — pattern + daily ──────────────────────────── */

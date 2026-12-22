@@ -2396,7 +2396,7 @@ dependencies = [
 
 [[package]]
 name = "ot-form"
-version = "1.69.1120"
+version = "1.69.1222"
 dependencies = [
  "base64 0.22.1",
  "percent-encoding",

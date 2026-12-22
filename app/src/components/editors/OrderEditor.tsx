@@ -26,9 +26,14 @@ export function OrderEditor({
   const notify = useToast();
   const staff = getSetStaff(set, settings);
   const autoBody = orderBodyText(set);
+  const initialOrderNumber = toArabicDigits(set.orderNumber).trim();
+  const initialYearMatch = initialOrderNumber.match(/\/\s*(\d{4})\s*$/);
   const initialPrefix =
-    toArabicDigits(set.orderNumber).replace(/\/\s*\d{4}\s*$/, "") || ".......";
+    initialOrderNumber.replace(/\/\s*\d{4}\s*$/, "") || ".......";
   const [orderPrefix, setOrderPrefix] = useState(initialPrefix);
+  const [orderYear, setOrderYear] = useState(
+    initialYearMatch?.[1] ?? String(set.year),
+  );
   const [issueDate, setIssueDate] = useState(set.issueDate);
   const [controllerId, setControllerId] = useState(set.controllerId);
   const [orderBody, setOrderBody] = useState(
@@ -61,8 +66,12 @@ export function OrderEditor({
       notify("กรุณาเลือกวันที่ออกคำสั่ง", "error");
       return;
     }
+    if (orderYear.length !== 4) {
+      notify("กรุณากรอกปี พ.ศ. ของเลขที่คำสั่งให้ครบ 4 หลัก", "error");
+      return;
+    }
     onSave({
-      orderNumber: `${orderPrefix.trim() || "......."}/${set.year}`,
+      orderNumber: `${orderPrefix.trim() || "......."}/${orderYear}`,
       issueDate,
       controllerId,
       orderBody: bodyEdited ? orderBody.trim() : "",
@@ -92,17 +101,33 @@ export function OrderEditor({
       <div className="form-grid form-grid--2">
         <Field
           label="เลขที่คำสั่ง"
-          hint="ปี พ.ศ. ต่อท้ายอัตโนมัติ เลขด้านหน้าสามารถกรอกภายหลังได้"
+          hint="เลขด้านหน้าและปี พ.ศ. ท้ายเครื่องหมาย / แก้ไขได้"
           required
         >
           <div className="order-number-field">
             <input
-              className="input"
+              className="input order-number-field__prefix"
               value={orderPrefix}
               onChange={(event) => setOrderPrefix(event.target.value)}
               placeholder="......."
+              aria-label="เลขที่คำสั่ง (ส่วนหน้า)"
             />
-            <span>/{set.year}</span>
+            <span className="order-number-field__slash" aria-hidden="true">
+              /
+            </span>
+            <input
+              className="input order-number-field__year"
+              value={orderYear}
+              onChange={(event) =>
+                setOrderYear(
+                  toArabicDigits(event.target.value).replace(/\D/g, "").slice(0, 4),
+                )
+              }
+              placeholder={String(set.year)}
+              inputMode="numeric"
+              maxLength={4}
+              aria-label="ปี พ.ศ. ในเลขที่คำสั่ง"
+            />
           </div>
         </Field>
         <Field label="วันที่ออกคำสั่ง" required>

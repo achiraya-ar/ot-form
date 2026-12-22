@@ -282,11 +282,18 @@ export function toArabicDigits(value: string | number): string {
 
 export function formatOrderNumber(orderNumber: string, yearBE: number): string {
   const yearThai = toThaiDigits(yearBE);
-  if (!orderNumber.trim()) return `......./${yearThai}`;
-  if (orderNumber.includes(yearThai) || orderNumber.includes(String(yearBE))) {
-    return toThaiDigits(orderNumber);
+  const trimmed = orderNumber.trim();
+  if (!trimmed) return `......./${yearThai}`;
+  const arabic = toArabicDigits(trimmed);
+  // A custom year suffix (e.g. ....../2569) is kept as typed instead of
+  // appending the document year again.
+  if (/\/\s*\d{4}\s*$/.test(arabic)) {
+    return toThaiDigits(trimmed);
   }
-  return toThaiDigits(`${orderNumber}/${yearThai}`);
+  if (arabic.includes(String(yearBE))) {
+    return toThaiDigits(trimmed);
+  }
+  return toThaiDigits(`${trimmed}/${yearThai}`);
 }
 
 export function thaiYearFromIso(iso: string): number {
